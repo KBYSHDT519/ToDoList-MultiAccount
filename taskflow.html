@@ -31,7 +31,7 @@ textarea{resize:vertical;min-height:60px;line-height:1.5}
 #content{flex:1;overflow-y:auto;overflow-x:hidden;position:relative;overflow-anchor:none;-webkit-overflow-scrolling:touch}
 .view{display:none;padding:14px}
 .view.active{display:block}
-#view-f.active{display:block!important;min-height:300px}
+#view-f.active{display:block!important;min-height:0;padding-top:6px}
 
 /* ===== COMMON CARD ===== */
 .task-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);padding:10px 12px;cursor:pointer;transition:border-color .15s}
@@ -181,23 +181,23 @@ textarea{resize:vertical;min-height:60px;line-height:1.5}
 }
 
 /* ===== STATS VIEW ===== */
-#stats-view{max-width:1100px;margin:0 auto;padding:8px 14px 24px}
-.stats-tabs{display:flex;gap:4px;border-bottom:2px solid var(--border);margin-bottom:12px;padding-bottom:0}
-.stats-tab{background:none;border:none;border-bottom:3px solid transparent;margin-bottom:-2px;padding:8px 20px;color:var(--muted);cursor:pointer;font-size:13px;font-weight:600;transition:all 0.15s}
+#stats-view{max-width:1100px;margin:0 auto;padding:2px 14px 8px}
+.stats-tabs{display:flex;gap:4px;border-bottom:2px solid var(--border);margin-bottom:8px;padding-bottom:0;margin-top:0}
+.stats-tab{background:none;border:none;border-bottom:3px solid transparent;margin-bottom:-2px;padding:5px 16px;color:var(--muted);cursor:pointer;font-size:13px;font-weight:600;transition:all 0.15s}
 .stats-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
 .stats-pane{display:none}
 .stats-pane.active{display:block}
-.stat-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
-.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);padding:8px 6px;text-align:center}
-.stat-card-val{font-size:20px;font-weight:800;line-height:1}
-.stat-card-lbl{font-size:11px;color:var(--muted);margin-top:4px}
-.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.stat-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:6px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);padding:5px 4px;text-align:center}
+.stat-card-val{font-size:18px;font-weight:800;line-height:1}
+.stat-card-lbl{font-size:10px;color:var(--muted);margin-top:2px}
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
 .charts-grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px}
-.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);padding:16px}
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);padding:10px 12px}
 .chart-card.full{grid-column:1/-1}
-.chart-title{font-size:13px;font-weight:700;color:var(--text2);margin-bottom:12px}
-.chart-legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text2)}
+.chart-title{font-size:12px;font-weight:700;color:var(--text2);margin-bottom:7px}
+.chart-legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.legend-item{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--text2)}
 .legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
 .hmap-wrap{overflow-x:auto}
 .month-bar-wrap{overflow-x:auto}
@@ -1260,7 +1260,7 @@ function donutChart(data,cx,cy,r,thick){cx=cx||90;cy=cy||90;r=r||62;thick=thick|
 function stackedHBars(rows){
   if(!rows.length)return '<div class="no-data">データなし</div>';
   var maxTotal=Math.max.apply(null,rows.map(function(r){return r.total}).concat([1]));
-  var ROW_H=28,LABEL_W=90,GAP=4,maxW=300;
+  var ROW_H=20,LABEL_W=90,GAP=3,maxW=300;
   var H=rows.length*(ROW_H+GAP)+4;
   var W=LABEL_W+maxW+24;
   var svg=svgNS('svg',{viewBox:'0 0 '+W+' '+H,width:'100%',style:'display:block;max-width:'+W+'px'});
@@ -1502,7 +1502,7 @@ function renderStats(){
 
   var c4=document.createElement('div');c4.className='chart-card';
   c4.innerHTML='<div class="chart-title">締切の達成状況</div>';
-  c4.appendChild(donutChart(dlData,90,90,62,22));
+  c4.appendChild(donutChart(dlData,70,70,48,16));
   c4.insertAdjacentHTML('beforeend','<div class="chart-legend">'+dlData.map(function(d){return '<div class="legend-item"><div class="legend-dot" style="background:'+d.c+'"></div>'+d.l+'</div>'}).join('')+'</div>');
   row2.appendChild(c4);
 
