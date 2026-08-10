@@ -31,6 +31,7 @@ textarea{resize:vertical;min-height:60px;line-height:1.5}
 #content{flex:1;overflow-y:auto;overflow-x:hidden;position:relative;overflow-anchor:none;-webkit-overflow-scrolling:touch}
 .view{display:none;padding:14px}
 .view.active{display:block}
+#view-f.active{display:block!important;min-height:300px}
 
 /* ===== COMMON CARD ===== */
 .task-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);padding:10px 12px;cursor:pointer;transition:border-color .15s}
@@ -55,6 +56,7 @@ textarea{resize:vertical;min-height:60px;line-height:1.5}
 /* ===== KANBAN ===== */
 #view-a{padding:0}
 #view-a.active{display:flex;flex-direction:column}
+#view-b.active{display:flex;flex-direction:column}
 #kanban-board{display:flex;height:100%;overflow-x:auto;overflow-y:hidden;padding:14px;gap:10px;align-items:stretch}
 .kb-col{background:var(--surface);border-radius:var(--r2);flex:1;min-width:190px;max-width:320px;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);height:100%}
 .kb-header{padding:10px 12px;font-weight:700;font-size:13px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
@@ -479,10 +481,12 @@ textarea{resize:vertical;min-height:60px;line-height:1.5}
 <div id="toast"></div>
 
 <script>
-const STORAGE_KEY='tf_v2',GSETTINGS_KEY='tf_gset',SETTINGSKEY='tf_settings',TASKS_BASE='https://tasks.googleapis.com/tasks/v1';
+const STORAGE_KEY='tf_v2',GSETTINGS_KEY='tf_gset',SETTINGSKEY='tf_settings',WINSIZE_KEY='tf_winsize',TASKS_BASE='https://tasks.googleapis.com/tasks/v1';
+const PROG={NOT_STARTED:'not_started',IN_PROGRESS:'in_progress',ON_HOLD:'on_hold',COMPLETED:'completed'};
+const VIEW={KANBAN:'a',MATRIX:'b',LIST:'c',GOOGLE:'d',SETTINGS:'e',STATS:'f'};
 const PROG_LABELS={not_started:'未着手',in_progress:'仕掛中',completed:'完了',on_hold:'保留'};
 const VIEWS=['a','b','c','d','e','f'];
-let S={todos:[],activeView:'a'},G={clientId:'',accounts:[]},CFG={listCols:'col-auto'},gTokens={};
+let S={todos:[],activeView:VIEW.KANBAN},G={clientId:'',accounts:[]},CFG={listCols:'col-auto'},gTokens={};
 let editingId=null,impVal=0,urgVal=0,subtasksTemp=[],dragId=null;
 let mxPopupTimer=null,mxActiveTodoId=null;
 const expandedRows=new Set();
@@ -501,7 +505,7 @@ function applyListColClass(){
   if(body)body.className=CFG.listCols||'col-auto';
 }
 function load(){
-  try{S=JSON.parse(localStorage.getItem(STORAGE_KEY))||{todos:[],activeView:'a'}}catch(e){S={todos:[],activeView:'a'}}
+  try{S=JSON.parse(localStorage.getItem(STORAGE_KEY))||{todos:[],activeView:VIEW.KANBAN}}catch(e){S={todos:[],activeView:VIEW.KANBAN}}
   if(!Array.isArray(S.todos))S.todos=[];
   try{G=JSON.parse(localStorage.getItem(GSETTINGS_KEY))||{clientId:'',accounts:[]}}catch(e){G={clientId:'',accounts:[]}}
   if(!Array.isArray(G.accounts))G.accounts=[];
@@ -515,14 +519,14 @@ function toast(msg,dur=2500){const el=document.getElementById('toast');el.textCo
 function logSync(msg,cls='log-info'){const el=document.getElementById('sync-log');if(!el)return;el.innerHTML+=`<div class="${cls}">${new Date().toLocaleTimeString()} ${msg}</div>`;el.scrollTop=el.scrollHeight}
 function categories(){return[...new Set(S.todos.map(t=>t.category).filter(Boolean))].sort()}
 function deadlineStr(t){if(!t.deadline)return null;return t.deadlineTime?t.deadline+' '+t.deadlineTime:t.deadline}
-function isOverdue(t){if(!t.deadline||t.progress==='completed')return false;const dl=t.deadlineTime?t.deadline+'T'+t.deadlineTime:t.deadline+'T23:59';return new Date(dl)<new Date()}
+function isOverdue(t){if(!t.deadline||t.progress===PROG.COMPLETED)return false;const dl=t.deadlineTime?t.deadline+'T'+t.deadlineTime:t.deadline+'T23:59';return new Date(dl)<new Date()}
 function quadrant(t){const imp=t.importance>=2,urg=t.urgency>=2;return imp&&urg?'q1':imp&&!urg?'q2':!imp&&urg?'q3':'q4'}
 function progTag(p){return`<span class="tag tag-prog-${p}">${PROG_LABELS[p]||p}</span>`}
 
 /* ---- ARCHIVE ---- */
 const ARCHIVE_MS=365*24*60*60*1000;
 function isArchived(t){
-  if(t.progress!=='completed')return false;
+  if(t.progress!==PROG.COMPLETED)return false;
   const dateStr=t.completedAt||t.createdAt;
   if(!dateStr)return false;
   return(Date.now()-new Date(dateStr).getTime())>ARCHIVE_MS;
@@ -619,26 +623,18 @@ document.addEventListener('click',()=>hideMxPopupNow());
 
 /* ---- VIEW SWITCHING ---- */
 function switchView(v){
-  // 全ビューをJavaScriptで明示的に非表示
-  document.querySelectorAll('.view').forEach(el=>{
-    el.classList.remove('active');
-    el.style.display='none';
-  });
+  document.querySelectorAll('.view').forEach(el=>el.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach((el,i)=>el.classList.toggle('active',VIEWS[i]===v));
   var vEl=document.getElementById('view-'+v);
   if(!vEl)return;
   vEl.classList.add('active');
-  // Kanban/Matrixはflexでないとheightやoverflowが効かない
-  if(v==='a')vEl.style.display='flex';
-  else if(v==='b')vEl.style.display='flex';
-  else vEl.style.display='block';
   S.activeView=v;save();
-  if(v==='a')renderKanban();
-  if(v==='b')renderMatrix();
-  if(v==='c')renderList();
-  if(v==='d')renderSync();
-  if(v==='e')renderSettings();
-  if(v==='f')renderStats();
+  if(v===VIEW.KANBAN)renderKanban();
+  if(v===VIEW.MATRIX)renderMatrix();
+  if(v===VIEW.LIST)renderList();
+  if(v===VIEW.GOOGLE)renderSync();
+  if(v===VIEW.SETTINGS)renderSettings();
+  if(v===VIEW.STATS)renderStats();
   var ct=document.getElementById('content');
   if(ct)ct.scrollTop=0;
   try{window.scrollTo(0,0);}catch(e){}
@@ -646,12 +642,12 @@ function switchView(v){
 
 /* ---- KANBAN ---- */
 function renderKanban(){
-  ['not_started','in_progress','on_hold','completed'].forEach(p=>{
+  [PROG.NOT_STARTED,PROG.IN_PROGRESS,PROG.ON_HOLD,PROG.COMPLETED].forEach(p=>{
     const body=document.getElementById('kb-'+p),cnt=document.getElementById('cnt-'+p);
     const todos=S.todos.filter(t=>t.progress===p&&activeForNonList(t));
     body.innerHTML=todos.map(t=>makeCard(t,true)).join('');
     if(cnt)cnt.textContent=todos.length;
-    if(p==='completed'){
+    if(p===PROG.COMPLETED){
       const arCnt=S.todos.filter(t=>isArchived(t)).length;
       if(arCnt>0){const note=document.createElement('div');note.className='kb-archived-note';note.textContent=`+${arCnt}件 アーカイブ（Listで表示）`;body.appendChild(note)}
     }
@@ -665,8 +661,8 @@ function onDrop(e){
   e.preventDefault();e.currentTarget.classList.remove('drag-over');
   const prog=e.currentTarget.dataset.prog,todo=S.todos.find(t=>t.id===dragId);
   if(todo&&todo.progress!==prog){
-    if(prog==='completed'&&todo.progress!=='completed')todo.completedAt=new Date().toISOString();
-    if(prog!=='completed')todo.completedAt=null;
+    if(prog===PROG.COMPLETED&&todo.progress!==PROG.COMPLETED)todo.completedAt=new Date().toISOString();
+    if(prog!==PROG.COMPLETED)todo.completedAt=null;
     todo.progress=prog;save();renderKanban();toast('進捗を更新しました');
   }
   dragId=null;
@@ -675,7 +671,7 @@ function onDrop(e){
 /* ---- MATRIX ---- */
 function renderMatrix(){
   const qs={q1:[],q2:[],q3:[],q4:[]};
-  S.todos.filter(t=>t.progress!=='completed'&&activeForNonList(t)).forEach(t=>qs[quadrant(t)].push(t));
+  S.todos.filter(t=>t.progress!==PROG.COMPLETED&&activeForNonList(t)).forEach(t=>qs[quadrant(t)].push(t));
   ['q1','q2','q3','q4'].forEach(q=>{
     const el=document.getElementById(q);
     const title=el.querySelector('.mx-q-title').outerHTML;
@@ -896,7 +892,7 @@ function todoToGTask(todo){
   const task={
     title:todo.title,
     notes:todo.notes||'',          // ユーザーメモのみ。メタデータなし。
-    status:todo.progress==='completed'?'completed':'needsAction'
+    status:todo.progress===PROG.COMPLETED?'completed':'needsAction' // Google Tasks API固定値
   };
   if(todo.deadline)task.due=todo.deadline+'T00:00:00.000Z';
   return task;
@@ -908,7 +904,7 @@ function decodeNotes(notes){
   const m={};
   notes.replace(/(\w+)=(\S+)/g,(_,k,v)=>{m[k]=v});
   if(!m.id)return null;
-  return{id:m.id,category:decodeURIComponent(m.cat||''),importance:+(m.imp||0),urgency:+(m.urg||0),progress:m.prog||'not_started'};
+  return{id:m.id,category:decodeURIComponent(m.cat||''),importance:+(m.imp||0),urgency:+(m.urg||0),progress:m.prog||PROG.NOT_STARTED};
 }
 
 function gtaskToNewTodo(gt,email,catHint){
@@ -923,8 +919,8 @@ function gtaskToNewTodo(gt,email,catHint){
     deadline:gt.due?gt.due.substring(0,10):null,
     deadlineTime:null,
     importance:0,urgency:0,
-    progress:gt.status==='completed'?'completed':'not_started',
-    completedAt:gt.status==='completed'?(gt.completed||gt.updated||null):null,
+    progress:gt.status===PROG.COMPLETED?PROG.COMPLETED:PROG.NOT_STARTED,
+    completedAt:gt.status===PROG.COMPLETED?(gt.completed||gt.updated||null):null,
     subtasks:[],
     assignedAccount:email,
     gTaskIds:{[email]:gt.id}
@@ -971,8 +967,8 @@ async function importFromAllLists(email,taskFlowListId,trackedGIds){
 function getAuthedAccounts(){return G.accounts.filter(a=>gTokens[a.email]&&gTokens[a.email].expiry>Date.now())}
 
 async function runSync(){
-  if(!G.clientId){toast('クライアントIDを設定してください');switchView('d');return}
-  const auths=getAuthedAccounts();if(!auths.length){toast('認証済アカウントがありません');switchView('d');return}
+  if(!G.clientId){toast('クライアントIDを設定してください');switchView(VIEW.GOOGLE);return}
+  const auths=getAuthedAccounts();if(!auths.length){toast('認証済アカウントがありません');switchView(VIEW.GOOGLE);return}
   document.getElementById('sync-log').innerHTML='';logSync('===== 双方向同期 開始 =====');
   let totalPushed=0,totalPulled=0,totalImported=0,totalErrors=0;
   for(const acc of auths){
@@ -1009,7 +1005,7 @@ async function runSync(){
         const local=knownGIds.get(gt.id);
         if(local){
           // 既知のToDo：完了状態を同期
-          if(gt.status==='completed'&&local.progress!=='completed'){local.progress='completed';if(!local.completedAt)local.completedAt=gt.completed||new Date().toISOString();pulled++}
+          if(gt.status===PROG.COMPLETED&&local.progress!==PROG.COMPLETED){local.progress=PROG.COMPLETED;if(!local.completedAt)local.completedAt=gt.completed||new Date().toISOString();pulled++}
         }else{
           // 未知のGoogleタスク（Googleアプリ側で直接追加されたもの）
           const meta=decodeNotes(gt.notes); // 旧メタデータ確認
@@ -1080,7 +1076,7 @@ async function pullOnly(){
       const freshTasks=await fetchAllTasks(acc.email,listId);
       for(const gt of freshTasks){
         const local=knownGIds.get(gt.id);
-        if(local){if(gt.status==='completed'&&local.progress!=='completed'){local.progress='completed';if(!local.completedAt)local.completedAt=gt.completed||new Date().toISOString();pulled++}}
+        if(local){if(gt.status===PROG.COMPLETED&&local.progress!==PROG.COMPLETED){local.progress=PROG.COMPLETED;if(!local.completedAt)local.completedAt=gt.completed||new Date().toISOString();pulled++}}
         else{
           const meta=decodeNotes(gt.notes);
           if(meta){const byId=S.todos.find(t=>t.id===meta.id);if(byId){if(!byId.gTaskIds)byId.gTaskIds={};byId.gTaskIds[acc.email]=gt.id;if(!byId.assignedAccount)byId.assignedAccount=acc.email;pulled++}else{S.todos.push(gtaskToNewTodo(gt,acc.email,''));imported++;logSync('  取込: "'+gt.title+'"')}}
@@ -1129,7 +1125,7 @@ function openModal(id=null){
   document.getElementById('f-dl-date').value=t&&t.deadline?t.deadline:'';
   document.getElementById('f-dl-time').value=t&&t.deadlineTime?t.deadlineTime:'';
   impVal=t?t.importance||0:0;urgVal=t?t.urgency||0:0;updateStars();
-  document.getElementById('f-prog').value=t?t.progress:'not_started';
+  document.getElementById('f-prog').value=t?t.progress:PROG.NOT_STARTED;
   // 同期アカウント
   const currentAcc=t?accountEmail(t)||'':'';
   refreshAccountSelector(currentAcc);
@@ -1167,13 +1163,13 @@ function saveTodo(){
     const t=S.todos.find(x=>x.id===editingId);
     if(t){
       // アカウント変更時：旧アカウントのgTaskIdは保持（Googleタスクの孤立を防ぐため）
-      if(prog==='completed'&&t.progress!=='completed')t.completedAt=new Date().toISOString();
-      if(prog!=='completed')t.completedAt=null;
+      if(prog===PROG.COMPLETED&&t.progress!==PROG.COMPLETED)t.completedAt=new Date().toISOString();
+      if(prog!==PROG.COMPLETED)t.completedAt=null;
       Object.assign(t,{title,category:cat,notes,deadline:dlDate,deadlineTime:dlTime,importance:impVal,urgency:urgVal,progress:prog,subtasks,assignedAccount:newAccount});
     }
   }else{
     const now=new Date().toISOString();
-    S.todos.push({id:uid(),title,category:cat,notes,createdAt:now,deadline:dlDate,deadlineTime:dlTime,importance:impVal,urgency:urgVal,progress:prog,subtasks,gTaskIds:null,assignedAccount:newAccount,completedAt:prog==='completed'?now:null});
+    S.todos.push({id:uid(),title,category:cat,notes,createdAt:now,deadline:dlDate,deadlineTime:dlTime,importance:impVal,urgency:urgVal,progress:prog,subtasks,gTaskIds:null,assignedAccount:newAccount,completedAt:prog===PROG.COMPLETED?now:null});
   }
   save();closeModal();renderAll();toast(editingId?'更新しました':'追加しました');
 }
@@ -1185,8 +1181,8 @@ function deleteCurrent(){
   save();closeModal();renderAll();toast('削除しました');
 }
 function renderAll(){
-  const v=S.activeView||'a';
-  if(v==='a')renderKanban();if(v==='b')renderMatrix();if(v==='c')renderList();if(v==='d')renderSync();if(v==='e')renderSettings();if(v==='f')renderStats();
+  const v=S.activeView||VIEW.KANBAN;
+  if(v===VIEW.KANBAN)renderKanban();if(v===VIEW.MATRIX)renderMatrix();if(v===VIEW.LIST)renderList();if(v===VIEW.GOOGLE)renderSync();if(v===VIEW.SETTINGS)renderSettings();if(v===VIEW.STATS)renderStats();
 }
 
 
@@ -1310,7 +1306,7 @@ function activityHeatmap(createdByDay,completedByDay){
 
 function impUrgHeatmap(todos){
   var grid=[];for(var i=0;i<5;i++){grid.push([0,0,0,0,0])}
-  todos.filter(function(t){return t.progress!=='completed'}).forEach(function(t){var imp=+(t.importance)||0,urg=+(t.urgency)||0;if(imp>=0&&imp<=4&&urg>=0&&urg<=4)grid[imp][urg]++;});
+  todos.filter(function(t){return t.progress!==PROG.COMPLETED}).forEach(function(t){var imp=+(t.importance)||0,urg=+(t.urgency)||0;if(imp>=0&&imp<=4&&urg>=0&&urg<=4)grid[imp][urg]++;});
   var maxV=Math.max.apply(null,[].concat.apply([],grid).concat([1]));
   var CELL=36,GAP=3,LBL=22;
   var W=LBL+(CELL+GAP)*5,H=LBL+(CELL+GAP)*5+12;
@@ -1334,7 +1330,7 @@ function impUrgHeatmap(todos){
 var _winSizes={full:{w:'100vw',h:'100vh'},'1280x800':{w:'1280px',h:'800px'},'1440x900':{w:'1440px',h:'900px'},'1920x1080':{w:'1920px',h:'1080px'},'1024x768':{w:'1024px',h:'768px'}};
 function applyWinSize(key,w,h){
   document.documentElement.style.setProperty('--win-w',w);
-  localStorage.setItem('tf_winsize',key);
+  localStorage.setItem(WINSIZE_KEY,key);
   document.querySelectorAll('.win-opt').forEach(function(el,i){el.classList.toggle('active',el.textContent.trim().startsWith(key==='full'?'フル':key.replace('x',' × ')))});
   // shadow for windowed mode
   document.getElementById('app').style.boxShadow=key==='full'?'':'0 0 40px rgba(0,0,0,0.8)';
@@ -1344,7 +1340,7 @@ function toggleWinMenu(){var m=document.getElementById('win-menu');m.style.displ
 function closeWinMenu(){var m=document.getElementById('win-menu');if(m)m.style.display='none';}
 document.addEventListener('click',function(e){if(!document.getElementById('win-size-wrap').contains(e.target))closeWinMenu();});
 (function(){
-  var saved=localStorage.getItem('tf_winsize')||'full';
+  var saved=localStorage.getItem(WINSIZE_KEY)||'full';
   var s=_winSizes[saved]||_winSizes.full;
   document.documentElement.style.setProperty('--win-w',s.w);
   if(saved!=='full')document.getElementById('app').style.boxShadow='0 0 40px rgba(0,0,0,0.8)';
@@ -1354,13 +1350,13 @@ function switchStatsTab(tab){
   document.querySelectorAll('.stats-tab').forEach(function(el){el.classList.toggle('active',el.dataset.tab===tab)});
   document.querySelectorAll('.stats-pane').forEach(function(el){
     el.classList.toggle('active',el.id==='stats-pane-'+tab);
-    el.style.display=(el.id==='stats-pane-'+tab)?'block':'none';
   });
 }
 function renderStats(){
   // 概要タブを確実に表示
   switchStatsTab('overview');
-
+  // 描画が確定してからレンダリング開始
+  requestAnimationFrame(function(){
   try{
   var todos=S.todos;
   var total=todos.length;
@@ -1439,15 +1435,15 @@ function renderStats(){
   });
 
   // Deadline perf donut
-  var comp=todos.filter(function(t){return t.progress==='completed'&&t.deadline});
+  var comp=todos.filter(function(t){return t.progress===PROG.COMPLETED&&t.deadline});
   var onTime=0,late=0;
   comp.forEach(function(t){
     var dl=new Date(t.deadline+'T23:59');
     var ca=t.completedAt?new Date(t.completedAt):null;
     if(ca&&ca<=dl)onTime++;else late++;
   });
-  var noDl=todos.filter(function(t){return t.progress==='completed'&&!t.deadline}).length;
-  var inc=todos.filter(function(t){return t.progress!=='completed'&&t.deadline&&new Date(t.deadline+'T23:59')<new Date()}).length;
+  var noDl=todos.filter(function(t){return t.progress===PROG.COMPLETED&&!t.deadline}).length;
+  var inc=todos.filter(function(t){return t.progress!==PROG.COMPLETED&&t.deadline&&new Date(t.deadline+'T23:59')<new Date()}).length;
   var dlData=[{v:onTime,c:'#10b981',l:'期限内完了'},{v:late,c:'#f59e0b',l:'期限超え完了'},{v:noDl,c:'#6366f1',l:'期限なし完了'},{v:inc,c:'#ef4444',l:'期限切れ未完'}];
 
   var row2=document.getElementById('charts-row2');row2.innerHTML='';
@@ -1512,7 +1508,7 @@ function renderStats(){
   var impH='';
   for(var i=0;i<=4;i++){
     var ts=todos.filter(function(t){return t.importance===i});
-    var cp=ts.filter(function(t){return t.progress==='completed'}).length;
+    var cp=ts.filter(function(t){return t.progress===PROG.COMPLETED}).length;
     var rate=ts.length?Math.round(cp/ts.length*100):0;
     impH+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="font-size:11px;color:var(--text2);width:70px;flex-shrink:0">★×'+i+'（'+ts.length+'件）</span><div style="flex:1;background:var(--surface2);border-radius:4px;height:16px;overflow:hidden"><div style="width:'+rate+'%;background:#6366f1;height:100%;border-radius:4px"></div></div><span style="font-size:11px;color:var(--muted);width:36px;text-align:right">'+rate+'%</span></div>';
   }
@@ -1523,18 +1519,18 @@ function renderStats(){
   var urgH='';
   for(var i=0;i<=4;i++){
     var ts=todos.filter(function(t){return t.urgency===i});
-    var cp=ts.filter(function(t){return t.progress==='completed'}).length;
+    var cp=ts.filter(function(t){return t.progress===PROG.COMPLETED}).length;
     var rate=ts.length?Math.round(cp/ts.length*100):0;
     urgH+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="font-size:11px;color:var(--text2);width:70px;flex-shrink:0">!×'+i+'（'+ts.length+'件）</span><div style="flex:1;background:var(--surface2);border-radius:4px;height:16px;overflow:hidden"><div style="width:'+rate+'%;background:#f87171;height:100%;border-radius:4px"></div></div><span style="font-size:11px;color:var(--muted);width:36px;text-align:right">'+rate+'%</span></div>';
   }
   c7.innerHTML+=urgH;row3.appendChild(c7);
   }catch(e){
     console.error('renderStats ERROR:',e);
-    toast('統計エラー: '+e.message);
     var sv=document.getElementById('stats-view');
     if(sv)sv.innerHTML='<div style="padding:24px;color:#ef4444;font-size:14px"><strong>統計ビュー エラー</strong><br><br>'+e.message+'<br><br><pre style="font-size:11px;color:#9ca3af;white-space:pre-wrap">'+e.stack+'</pre></div>';
     else{var vf=document.getElementById('view-f');if(vf)vf.insertAdjacentHTML('afterbegin','<div style="padding:24px;color:#ef4444;font-size:14px">統計エラー: '+e.message+'</div>');}
-  }
+  } // end catch
+  }); // end requestAnimationFrame
 }
 
 
@@ -1735,7 +1731,7 @@ function renderDupPairs(){
 
 function buildDupCard(t,label){
   var dl=t.deadline?'期限: '+t.deadline:'期限なし';
-  var prog={'not_started':'未着手','in_progress':'仕掛中','completed':'完了','on_hold':'保留'}[t.progress]||t.progress;
+  var prog=PROG_LABELS[t.progress]||t.progress;
   var acc=accountEmail(t)||'同期なし';
   var sub=t.subtasks&&t.subtasks.length?'サブタスク: '+t.subtasks.length+'件':'';
   return '<div class="dup-card">'
@@ -1796,12 +1792,7 @@ async function dupReSync(){
 }
 
 load();
-// 全ビューとstats-paneを初期化（CSS依存を排除）
-document.querySelectorAll('.view').forEach(function(el){el.style.display='none';});
-document.querySelectorAll('.stats-pane').forEach(function(el){el.style.display='none';});
-var _initPane=document.getElementById('stats-pane-overview');
-if(_initPane)_initPane.style.display='block';
-switchView(S.activeView||'a');
+switchView(S.activeView||VIEW.KANBAN);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();hideMxPopupNow()}});
 // iOS Safari: bodyスクロール防止
 document.body.addEventListener('touchmove',function(e){
