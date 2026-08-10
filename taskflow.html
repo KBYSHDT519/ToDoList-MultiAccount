@@ -234,12 +234,50 @@ textarea{resize:vertical;min-height:60px;line-height:1.5}
 .acc-check-wrap{display:flex;align-items:flex-start;gap:10px}
 .acc-check{width:16px;height:16px;accent-color:var(--accent);cursor:pointer;margin-top:3px;flex-shrink:0}
 
-  </style>
+  
+/* ロゴメニュー */
+#logo-wrap{position:relative;flex-shrink:0;cursor:pointer;user-select:none}
+#logo-wrap h1{margin:0}
+#logo-dropdown{
+  display:none;position:absolute;left:0;top:calc(100% + 8px);
+  background:var(--surface);border:1px solid var(--border2);
+  border-radius:var(--r2);box-shadow:var(--shadow);
+  min-width:180px;z-index:9999;overflow:hidden;
+}
+#logo-dropdown button{
+  display:flex;align-items:center;gap:10px;width:100%;
+  background:none;border:none;color:var(--text);
+  padding:11px 16px;font-size:14px;cursor:pointer;text-align:left;
+}
+#logo-dropdown button:hover{background:var(--surface2)}
+#logo-dropdown .ld-divider{height:1px;background:var(--border);margin:4px 0}
+/* 画面幅が狭い場合: ヘッダ右側ボタンを非表示にしてロゴメニューに移動 */
+@media(max-width:700px){
+  #win-size-wrap,#add-btn{display:none!important}
+  #logo-wrap::after{content:"▾";font-size:11px;color:var(--accent2);margin-left:4px;vertical-align:middle}
+}
+@media(min-width:701px){
+  #logo-dropdown .ld-add{display:none}
+  #logo-dropdown .ld-win{display:none}
+}
+
+</style>
 </head>
 <body>
 <div id="app">
   <div id="header">
-    <h1>TaskFlow</h1>
+    <div id="logo-wrap" onclick="toggleLogoMenu()" title="メニュー">
+      <h1>TaskFlow</h1>
+      <div id="logo-dropdown">
+        <button class="ld-add" onclick="openModal();toggleLogoMenu()">
+          <span style="font-size:16px">＋</span> ToDo を追加
+        </button>
+        <div class="ld-divider"></div>
+        <button class="ld-win" onclick="toggleWinMenu();toggleLogoMenu()">
+          🖥️ 画面サイズ
+        </button>
+      </div>
+    </div>
     <div id="nav">
       <button class="nav-btn active" onclick="switchView('a')">Kanban</button>
       <button class="nav-btn" onclick="switchView('b')">Matrix</button>
@@ -372,9 +410,6 @@ textarea{resize:vertical;min-height:60px;line-height:1.5}
         </div>
       </div>
     </div>
-  </div>
-</div>
-
 
     <!-- STATS -->
     <div id="view-f" class="view">
@@ -403,7 +438,8 @@ textarea{resize:vertical;min-height:60px;line-height:1.5}
       </div>
     </div>
 
-
+  </div>
+</div>
 <!-- Quadrant tooltip -->
 <div id="qtip" onmouseenter="keepQTip()" onmouseleave="hideQTip()"></div>
 
@@ -1336,6 +1372,18 @@ function applyWinSize(key,w,h){
   document.getElementById('app').style.boxShadow=key==='full'?'':'0 0 40px rgba(0,0,0,0.8)';
   closeWinMenu();
 }
+function toggleLogoMenu(){
+  var m=document.getElementById('logo-dropdown');
+  m.style.display=m.style.display==='block'?'none':'block';
+}
+// ロゴメニュー外クリックで閉じる
+document.addEventListener('click',function(e){
+  var lw=document.getElementById('logo-wrap');
+  if(lw&&!lw.contains(e.target)){
+    var ld=document.getElementById('logo-dropdown');
+    if(ld)ld.style.display='none';
+  }
+});
 function toggleWinMenu(){var m=document.getElementById('win-menu');m.style.display=m.style.display==='none'?'block':'none';}
 function closeWinMenu(){var m=document.getElementById('win-menu');if(m)m.style.display='none';}
 document.addEventListener('click',function(e){if(!document.getElementById('win-size-wrap').contains(e.target))closeWinMenu();});
@@ -1355,8 +1403,6 @@ function switchStatsTab(tab){
 function renderStats(){
   // 概要タブを確実に表示
   switchStatsTab('overview');
-  // 描画が確定してからレンダリング開始
-  requestAnimationFrame(function(){
   try{
   var todos=S.todos;
   var total=todos.length;
@@ -1530,7 +1576,6 @@ function renderStats(){
     if(sv)sv.innerHTML='<div style="padding:24px;color:#ef4444;font-size:14px"><strong>統計ビュー エラー</strong><br><br>'+e.message+'<br><br><pre style="font-size:11px;color:#9ca3af;white-space:pre-wrap">'+e.stack+'</pre></div>';
     else{var vf=document.getElementById('view-f');if(vf)vf.insertAdjacentHTML('afterbegin','<div style="padding:24px;color:#ef4444;font-size:14px">統計エラー: '+e.message+'</div>');}
   } // end catch
-  }); // end requestAnimationFrame
 }
 
 
