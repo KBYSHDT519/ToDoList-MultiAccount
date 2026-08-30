@@ -1,0 +1,6 @@
+flask>=3.0
+pypdf>=4.0
+pikepdf>=8.0
+ebooklib>=0.18
+lxml>=5.0
+ocrmypdf>=16.0

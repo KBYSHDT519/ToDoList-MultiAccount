@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>電子書籍メタデータ整理ツール</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: #f4f5f7; color: #1f2328;
+    font-family: -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #57606a; font-size: 13px; margin-bottom: 20px; }
+  .panel { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .dropzone {
+    border: 2px dashed #a3adba; border-radius: 8px; padding: 36px 16px; text-align: center;
+    color: #57606a; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  }
+  .dropzone.drag { background: #eef4ff; border-color: #4a8cff; }
+  .dropzone input { display: none; }
+  .row { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  label.field { font-size: 12px; color: #57606a; display: block; margin-bottom: 3px; }
+  input[type=text] {
+    padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px; font-size: 13px; width: 100%;
+  }
+  .card { border: 1px solid #d0d7de; border-radius: 8px; padding: 14px; margin-bottom: 12px; background: #fafbfc; }
+  .card h3 { margin: 0 0 10px; font-size: 14px; word-break: break-all; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .badge {
+    display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-left: 8px;
+  }
+  .badge.ocr { background: #fff1cc; color: #8a6d00; }
+  .badge.ok { background: #d9f2e3; color: #1a7f4e; }
+  .badge.err { background: #ffdcd7; color: #b3261e; }
+  .status { font-size: 12px; margin-top: 8px; }
+  button {
+    background: #1f6feb; color: #fff; border: none; border-radius: 6px; padding: 8px 16px;
+    font-size: 13px; cursor: pointer;
+  }
+  button.secondary { background: #eaeef2; color: #1f2328; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .outdir { flex: 1 1 320px; }
+  .top-actions { display: flex; gap: 10px; align-items: flex-end; }
+  .warn { color: #b3261e; font-size: 12px; margin-top: 6px; }
+  code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+  <h1>電子書籍メタデータ整理ツール</h1>
+  <div class="sub">
+    自分が正規購入したDRMフリーのPDF / EPUBに、タイトル・著者・出版社・出版日・版(第◯版/第◯刷)を
+    ファイル自体のメタデータとして埋め込み、わかりやすいファイル名でリネーム保存します。
+    このアプリはローカル(<code>127.0.0.1</code>)でのみ動作します。
+  </div>
+
+  <div class="panel">
+    <div class="dropzone" id="dropzone">
+      ここにPDF / EPUBファイルをドラッグ&ドロップ<br>(またはクリックして選択、複数可)
+      <input type="file" id="fileInput" multiple accept=".pdf,.epub">
+    </div>
+  </div>
+
+  <div class="panel" id="outputPanel" style="display:none;">
+    <div class="top-actions">
+      <div class="outdir">
+        <label class="field">保存先フォルダ(このPC上の絶対パス)</label>
+        <input type="text" id="outputDir" placeholder="例: /Users/you/Documents/ebooks 、または C:\Users\you\Documents\ebooks">
+      </div>
+      <button id="processAllBtn">全てのファイルを処理</button>
+    </div>
+  </div>
+
+  <div id="cards"></div>
+
+<script>
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const cardsEl = document.getElementById('cards');
+const outputPanel = document.getElementById('outputPanel');
+const outputDirInput = document.getElementById('outputDir');
+const processAllBtn = document.getElementById('processAllBtn');
+
+const jobs = {}; // file_id -> state
+
+dropzone.addEventListener('click', () => fileInput.click());
+['dragenter', 'dragover'].forEach(ev =>
+  dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('drag'); }));
+['dragleave', 'drop'].forEach(ev =>
+  dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('drag'); }));
+dropzone.addEventListener('drop', e => handleFiles(e.dataTransfer.files));
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+async function handleFiles(fileList) {
+  if (!fileList.length) return;
+  const form = new FormData();
+  for (const f of fileList) form.append('files', f);
+
+  const res = await fetch('/api/upload', { method: 'POST', body: form });
+  const data = await res.json();
+  if (data.error) { alert(data.error); return; }
+
+  for (const item of data.results) {
+    if (item.error) {
+      renderErrorCard(item);
+      continue;
+    }
+    jobs[item.file_id] = item;
+    renderCard(item);
+  }
+  outputPanel.style.display = 'block';
+}
+
+function renderErrorCard(item) {
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.innerHTML = `<h3>${escapeHtml(item.original_name)} <span class="badge err">エラー</span></h3>
+    <div class="warn">${escapeHtml(item.error)}</div>`;
+  cardsEl.prepend(div);
+}
+
+function renderCard(item) {
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.id = 'card-' + item.file_id;
+  const m = item.metadata;
+  const ocrBadge = item.needs_ocr ? '<span class="badge ocr">画像のみ(OCR推奨)</span>' : '<span class="badge ok">テキスト層あり</span>';
+  const warnHtml = (item.warnings && item.warnings.length)
+    ? `<div class="warn">${item.warnings.map(escapeHtml).join('<br>')}</div>` : '';
+
+  div.innerHTML = `
+    <h3>${escapeHtml(item.original_name)} ${item.ext === 'pdf' ? ocrBadge : ''}</h3>
+    ${warnHtml}
+    <div class="grid">
+      <div><label class="field">タイトル</label><input type="text" data-f="title" value="${escapeAttr(m.title)}"></div>
+      <div><label class="field">著者</label><input type="text" data-f="author" value="${escapeAttr(m.author)}"></div>
+      <div><label class="field">出版社</label><input type="text" data-f="publisher" value="${escapeAttr(m.publisher)}"></div>
+      <div><label class="field">出版日</label><input type="text" data-f="pub_date" value="${escapeAttr(m.pub_date)}" placeholder="例: 2020-01-01"></div>
+      <div><label class="field">版・刷</label><input type="text" data-f="edition" value="${escapeAttr(m.edition)}" placeholder="例: 第2版 / 第3刷"></div>
+    </div>
+    ${item.ext === 'pdf' && item.needs_ocr ? `
+      <div class="row" style="margin-top:10px;">
+        <label><input type="checkbox" data-f="run_ocr" checked> スキャン画像にOCRをかけてテキスト検索可能にする(処理に時間がかかります)</label>
+      </div>` : ''}
+    <div class="row" style="margin-top:10px;">
+      <button class="one-btn" data-id="${item.file_id}">このファイルを処理</button>
+      <span class="status" id="status-${item.file_id}"></span>
+    </div>
+  `;
+  cardsEl.prepend(div);
+
+  div.querySelector('.one-btn').addEventListener('click', () => processOne(item.file_id));
+}
+
+function getFieldValues(fileId) {
+  const card = document.getElementById('card-' + fileId);
+  const values = {};
+  card.querySelectorAll('[data-f]').forEach(el => {
+    values[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value.trim();
+  });
+  return values;
+}
+
+async function processOne(fileId) {
+  const outputDir = outputDirInput.value.trim();
+  if (!outputDir) { alert('保存先フォルダを入力してください'); return; }
+  const statusEl = document.getElementById('status-' + fileId);
+  const btn = document.querySelector(`.one-btn[data-id="${fileId}"]`);
+  btn.disabled = true;
+  statusEl.textContent = '処理中...';
+
+  const values = getFieldValues(fileId);
+  const res = await fetch('/api/process', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file_id: fileId, output_dir: outputDir, ...values }),
+  });
+  const data = await res.json();
+  if (data.error) {
+    statusEl.textContent = 'エラー: ' + data.error;
+    statusEl.style.color = '#b3261e';
+  } else {
+    statusEl.textContent = '完了 → ' + data.output_path;
+    statusEl.style.color = '#1a7f4e';
+    btn.textContent = '完了';
+  }
+  btn.disabled = false;
+}
+
+processAllBtn.addEventListener('click', async () => {
+  for (const fileId of Object.keys(jobs)) {
+    await processOne(fileId);
+  }
+});
+
+function escapeHtml(s) {
+  return (s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+function escapeAttr(s) { return escapeHtml(s); }
+</script>
+</body>
+</html>
