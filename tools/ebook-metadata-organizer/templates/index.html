@@ -44,35 +44,108 @@
   .top-actions { display: flex; gap: 10px; align-items: flex-end; }
   .warn { color: #b3261e; font-size: 12px; margin-top: 6px; }
   code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; }
+  .tab-btn {
+    background: #eaeef2; color: #1f2328; border: none; border-radius: 6px 6px 0 0;
+    padding: 10px 18px; font-size: 13px; cursor: pointer;
+  }
+  .tab-btn.active { background: #1f6feb; color: #fff; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
+  .thumb { border: 1px solid #d0d7de; border-radius: 6px; padding: 6px; background: #fff; text-align: center; }
+  .thumb img { width: 100%; border-radius: 4px; display: block; margin-bottom: 4px; }
+  .thumb label { font-size: 11px; color: #57606a; display: flex; gap: 4px; align-items: center; justify-content: center; }
+  .spinner { font-size: 13px; color: #57606a; }
 </style>
 </head>
 <body>
-  <h1>電子書籍メタデータ整理ツール</h1>
-  <div class="sub">
-    自分が正規購入したDRMフリーのPDF / EPUBに、タイトル・著者・出版社・出版日・版(第◯版/第◯刷)を
-    ファイル自体のメタデータとして埋め込み、わかりやすいファイル名でリネーム保存します。
-    このアプリはローカル(<code>127.0.0.1</code>)でのみ動作します。
+  <h1>書籍・書類整理ツール</h1>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="ebook">電子書籍メタデータ整理</button>
+    <button class="tab-btn" data-tab="video">動画から書類PDF作成</button>
   </div>
 
-  <div class="panel">
-    <div class="dropzone" id="dropzone">
-      ここにPDF / EPUBファイルをドラッグ&ドロップ<br>(またはクリックして選択、複数可)
-      <input type="file" id="fileInput" multiple accept=".pdf,.epub">
+  <div class="tab-panel active" id="tab-ebook">
+    <div class="sub">
+      自分が正規購入したDRMフリーのPDF / EPUBに、タイトル・著者・出版社・出版日・版(第◯版/第◯刷)を
+      ファイル自体のメタデータとして埋め込み、わかりやすいファイル名でリネーム保存します。
+      このアプリはローカル(<code>127.0.0.1</code>)でのみ動作します。
     </div>
-  </div>
 
-  <div class="panel" id="outputPanel" style="display:none;">
-    <div class="top-actions">
-      <div class="outdir">
-        <label class="field">保存先フォルダ(このPC上の絶対パス)</label>
-        <input type="text" id="outputDir" placeholder="例: /Users/you/Documents/ebooks 、または C:\Users\you\Documents\ebooks">
+    <div class="panel">
+      <div class="dropzone" id="dropzone">
+        ここにPDF / EPUBファイルをドラッグ&ドロップ<br>(またはクリックして選択、複数可)
+        <input type="file" id="fileInput" multiple accept=".pdf,.epub">
       </div>
-      <button id="processAllBtn">全てのファイルを処理</button>
+    </div>
+
+    <div class="panel" id="outputPanel" style="display:none;">
+      <div class="top-actions">
+        <div class="outdir">
+          <label class="field">保存先フォルダ(このPC上の絶対パス)</label>
+          <input type="text" id="outputDir" placeholder="例: /Users/you/Documents/ebooks 、または C:\Users\you\Documents\ebooks">
+        </div>
+        <button id="processAllBtn">全てのファイルを処理</button>
+      </div>
+    </div>
+
+    <div id="cards"></div>
+  </div>
+
+  <div class="tab-panel" id="tab-video">
+    <div class="sub">
+      手元の紙の本・書類をカメラでページをめくりながら動画撮影し、ページが静止した瞬間を自動検出して
+      1ページずつの画像に分割、台形補正・OCRを行って1つのPDFにまとめます。
+    </div>
+
+    <div class="panel">
+      <div class="dropzone" id="videoDropzone">
+        ここに動画ファイルをドラッグ&ドロップ<br>(またはクリックして選択。mp4 / mov / m4v / avi / webm / mkv)
+        <input type="file" id="videoInput" accept=".mp4,.mov,.m4v,.avi,.webm,.mkv">
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <label><input type="checkbox" id="autoCropChk" checked> 書類の四辺を自動検出して台形補正する</label>
+        <label><input type="checkbox" id="enhanceChk" checked> コントラストを強調して読みやすくする</label>
+      </div>
+      <div class="spinner" id="videoSpinner" style="display:none;">動画を解析中です。動画の長さによっては数分かかります…</div>
+    </div>
+
+    <div class="panel" id="videoResultPanel" style="display:none;">
+      <div class="grid">
+        <div><label class="field">タイトル・書類名</label><input type="text" id="v_title" placeholder="例: ○○契約書、△△ノート"></div>
+        <div><label class="field">著者・作成者</label><input type="text" id="v_author"></div>
+        <div><label class="field">出版社・発行元</label><input type="text" id="v_publisher"></div>
+        <div><label class="field">出版日・作成日</label><input type="text" id="v_pub_date" placeholder="例: 2024-06-01"></div>
+        <div><label class="field">版・刷</label><input type="text" id="v_edition"></div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <label><input type="checkbox" id="v_run_ocr" checked> OCRでテキスト検索可能にする</label>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <div class="outdir">
+          <label class="field">保存先フォルダ(このPC上の絶対パス)</label>
+          <input type="text" id="v_outputDir" placeholder="例: /Users/you/Documents/scans">
+        </div>
+        <button id="videoProcessBtn">チェックしたページでPDFを作成</button>
+      </div>
+      <div class="status" id="videoStatus"></div>
+
+      <div class="thumbs" id="videoThumbs"></div>
     </div>
   </div>
 
-  <div id="cards"></div>
-
+<script>
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+</script>
 <script>
 const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('fileInput');
@@ -197,6 +270,102 @@ function escapeHtml(s) {
   return (s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 }
 function escapeAttr(s) { return escapeHtml(s); }
+
+// ---- 動画から書類PDF作成 ----
+const videoDropzone = document.getElementById('videoDropzone');
+const videoInput = document.getElementById('videoInput');
+const videoSpinner = document.getElementById('videoSpinner');
+const videoResultPanel = document.getElementById('videoResultPanel');
+const videoThumbs = document.getElementById('videoThumbs');
+const videoProcessBtn = document.getElementById('videoProcessBtn');
+const videoStatus = document.getElementById('videoStatus');
+
+let currentVideoJob = null; // { job_id, pages: [{index, cropped}] }
+
+videoDropzone.addEventListener('click', () => videoInput.click());
+['dragenter', 'dragover'].forEach(ev =>
+  videoDropzone.addEventListener(ev, e => { e.preventDefault(); videoDropzone.classList.add('drag'); }));
+['dragleave', 'drop'].forEach(ev =>
+  videoDropzone.addEventListener(ev, e => { e.preventDefault(); videoDropzone.classList.remove('drag'); }));
+videoDropzone.addEventListener('drop', e => {
+  if (e.dataTransfer.files.length) handleVideoFile(e.dataTransfer.files[0]);
+});
+videoInput.addEventListener('change', e => {
+  if (e.target.files.length) handleVideoFile(e.target.files[0]);
+});
+
+async function handleVideoFile(file) {
+  const form = new FormData();
+  form.append('video', file);
+  form.append('auto_crop', document.getElementById('autoCropChk').checked ? 'true' : 'false');
+  form.append('enhance', document.getElementById('enhanceChk').checked ? 'true' : 'false');
+
+  videoSpinner.style.display = 'block';
+  videoResultPanel.style.display = 'none';
+
+  const res = await fetch('/api/video/upload', { method: 'POST', body: form });
+  const data = await res.json();
+  videoSpinner.style.display = 'none';
+
+  if (data.error) { alert(data.error); return; }
+
+  currentVideoJob = data;
+  renderVideoThumbs();
+  videoResultPanel.style.display = 'block';
+}
+
+function renderVideoThumbs() {
+  videoThumbs.innerHTML = '';
+  for (const page of currentVideoJob.pages) {
+    const div = document.createElement('div');
+    div.className = 'thumb';
+    div.innerHTML = `
+      <img src="/api/video/frame/${currentVideoJob.job_id}/${page.index}" alt="page ${page.index + 1}">
+      <label><input type="checkbox" data-page="${page.index}" checked> ${page.index + 1}ページ目${page.cropped ? '' : ' (未検出)'}</label>
+    `;
+    videoThumbs.appendChild(div);
+  }
+}
+
+videoProcessBtn.addEventListener('click', async () => {
+  if (!currentVideoJob) return;
+  const outputDir = document.getElementById('v_outputDir').value.trim();
+  if (!outputDir) { alert('保存先フォルダを入力してください'); return; }
+
+  const included = Array.from(videoThumbs.querySelectorAll('input[type=checkbox]:checked'))
+    .map(el => parseInt(el.dataset.page, 10));
+  if (!included.length) { alert('含めるページを1つ以上チェックしてください'); return; }
+
+  videoProcessBtn.disabled = true;
+  videoStatus.textContent = 'PDFを作成中です…(OCRを行う場合は時間がかかります)';
+  videoStatus.style.color = '';
+
+  const res = await fetch('/api/video/process', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      job_id: currentVideoJob.job_id,
+      included_indices: included,
+      output_dir: outputDir,
+      run_ocr: document.getElementById('v_run_ocr').checked,
+      title: document.getElementById('v_title').value.trim(),
+      author: document.getElementById('v_author').value.trim(),
+      publisher: document.getElementById('v_publisher').value.trim(),
+      pub_date: document.getElementById('v_pub_date').value.trim(),
+      edition: document.getElementById('v_edition').value.trim(),
+    }),
+  });
+  const data = await res.json();
+  videoProcessBtn.disabled = false;
+
+  if (data.error) {
+    videoStatus.textContent = 'エラー: ' + data.error;
+    videoStatus.style.color = '#b3261e';
+  } else {
+    videoStatus.textContent = '完了 → ' + data.output_path;
+    videoStatus.style.color = '#1a7f4e';
+  }
+});
 </script>
 </body>
 </html>
